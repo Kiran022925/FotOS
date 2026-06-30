@@ -1,0 +1,5 @@
+cd gorse && sudo docker run -p 8088:8088 zhenghaoz/gorse-in-one --playground
+python3 app.py
+python3 ingest_photos.py
+rm -rf android/ && npx cap add android
+npx cap open android

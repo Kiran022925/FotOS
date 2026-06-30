@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FotOS Gallery Mobile Client</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #121212; color: #fff; margin: 0; padding: 15px; }
+        h1 { text-align: center; color: #00adb5; font-size: 24px; margin-bottom: 5px; }
+        
+        .search-container { max-width: 100%; margin: 15px auto; display: flex; gap: 10px; }
+        .search-input { flex: 1; padding: 12px; border-radius: 6px; border: 1px solid #333; background: #222; color: #fff; font-size: 16px; width: 100%; box-sizing: border-box; }
+        .search-input:focus { border-color: #00adb5; outline: none; }
+        
+        .section-title { margin-top: 25px; border-bottom: 2px solid #333; padding-bottom: 8px; color: #eee; font-size: 18px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; padding: 10px 0; }
+        .card { background: #222831; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.3); position: relative; }
+        .card img { width: 100%; height: 140px; object-fit: cover; display: block; }
+        .card-actions { padding: 8px; display: flex; justify-content: space-between; align-items: center; background: rgba(34, 40, 49, 0.9); }
+        .btn { background: #e23e57; border: none; color: white; padding: 6px 10px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+        .photo-name { font-size: 11px; color: #aaa; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; max-width: 75px; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <h1>Smart Gallery Engine</h1>
+    
+    <div class="search-container">
+        <input type="text" id="searchBar" class="search-input" placeholder="Search photos (sony, jpg)..." oninput="executeSearch()">
+    </div>
+    
+    <div id="search-section" class="hidden">
+        <h2 class="section-title" style="color: #00adb5;">Search Matches</h2>
+        <div class="grid" id="searchResults"></div>
+    </div>
+    
+    <h2 class="section-title">Recommended For You</h2>
+    <div class="grid" id="recommendations">
+        <p style="grid-column: 1/-1; text-align: center; color: #888; font-size: 12px;">Loading recommendations...</p>
+    </div>
+
+    <div id="main-gallery">
+        <h2 class="section-title">All Local Photos</h2>
+        <div class="grid" id="allPhotosGrid">
+            <p style="grid-column: 1/-1; text-align: center; color: #888; font-size: 12px;">Connecting to server...</p>
+        </div>
+    </div>
+
+    <script>
+        // TARGETING YOUR COMPUTER'S REAL IP FROM IFCONFIG (wlo1)
+        const SERVER_IP = "http://192.168.1.7:5000"; 
+
+        // 1. Initial Data Load from Python Server
+        async function loadGalleryData() {
+            try {
+                // Fetch All Photos from local server root endpoint wrapper or rewrite endpoint
+                const res = await fetch(`${SERVER_IP}/`);
+                // Since '/' returns HTML template string on server, let's create a tiny JSON photo list fallback API array
+                const photoRes = await fetch(`${SERVER_IP}/api/search?q=.`); 
+                const photos = await photoRes.json();
+                
+                const allPhotosGrid = document.getElementById('allPhotosGrid');
+                allPhotosGrid.innerHTML = '';
+                
+                if(!photos || photos.length === 0) {
+                    allPhotosGrid.innerHTML = '<p style="grid-column:1/-1; text-align:center; color:#888;">No photos found in directory.</p>';
+                }
+
+                photos.forEach(photo => {
+                    allPhotosGrid.innerHTML += `
+                        <div class="card">
+                            <img src="${SERVER_IP}/images/${photo}" alt="Photo">
+                            <div class="card-actions">
+                                <span class="photo-name">${photo}</span>
+                                <button class="btn" onclick="sendFeedback('${photo}')">❤️</button>
+                            </div>
+                        </div>
+                    `;
+                });
+            } catch(e) {
+                document.getElementById('allPhotosGrid').innerHTML = `<p style="grid-column:1/-1; text-align:center; color:#e23e57;">Cannot connect to backend server at ${SERVER_IP}</p>`;
+            }
+            
+            // Load Recommendations
+            loadRecommendations();
+        }
+
+        // 2. Load Recommendations
+        async function loadRecommendations() {
+            try {
+                const response = await fetch(`${SERVER_IP}/api/recommend`);
+                const recommendedIds = await response.json();
+                const recGrid = document.getElementById('recommendations');
+                
+                if (recommendedIds && recommendedIds.length > 0) {
+                    recGrid.innerHTML = '';
+                    recommendedIds.forEach(id => {
+                        recGrid.innerHTML += `
+                            <div class="card" style="border: 1.5px solid #00adb5;">
+                                <img src="${SERVER_IP}/images/${id}" alt="Rec">
+                                <div class="card-actions">
+                                    <span class="photo-name" style="color: #00adb5;">${id}</span>
+                                    <button class="btn" onclick="sendFeedback('${id}')">❤️</button>
+                                </div>
+                            </div>
+                        `;
+                    });
+                } else {
+                    recGrid.innerHTML = '<p style="grid-column: 1/-1; text-align: center; color: #888; font-size: 12px;">Interactions needed to generate patterns.</p>';
+                }
+            } catch (e) { 
+                document.getElementById('recommendations').innerHTML = '';
+            }
+        }
+
+        // 3. Send Like Signal to Gorse
+        function sendFeedback(itemId) {
+            fetch(`${SERVER_IP}/api/feedback`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ item_id: itemId })
+            })
+            .then(res => res.json())
+            .then(data => { 
+                alert('Interaction synced!'); 
+                loadGalleryData(); 
+            })
+            .catch(err => console.error(err));
+        }
+
+        // 4. Client Side Dynamic Search Handler
+        let searchTimeout;
+        function executeSearch() {
+            clearTimeout(searchTimeout);
+            const query = document.getElementById('searchBar').value.trim();
+            
+            const searchSection = document.getElementById('search-section');
+            const mainGallery = document.getElementById('main-gallery');
+            const searchResultsGrid = document.getElementById('searchResults');
+            
+            if (query.length === 0) {
+                searchSection.classList.add('hidden');
+                mainGallery.classList.remove('hidden');
+                return;
+            }
+
+            searchTimeout = setTimeout(async () => {
+                try {
+                    const response = await fetch(`${SERVER_IP}/api/search?q=${encodeURIComponent(query)}`);
+                    const matches = await response.json();
+                    
+                    searchSection.classList.remove('hidden');
+                    mainGallery.classList.add('hidden');
+                    searchResultsGrid.innerHTML = '';
+                    
+                    if (!matches || matches.length === 0) {
+                        searchResultsGrid.innerHTML = '<p style="grid-column:1/-1; text-align:center; color:#888;">No matches found.</p>';
+                        return;
+                    }
+                    
+                    matches.forEach(id => {
+                        searchResultsGrid.innerHTML += `
+                            <div class="card">
+                                <img src="${SERVER_IP}/images/${id}" alt="Match">
+                                <div class="card-actions">
+                                    <span class="photo-name">${id}</span>
+                                    <button class="btn" onclick="sendFeedback('${id}')">❤️</button>
+                                </div>
+                            </div>
+                        `;
+                    });
+                } catch (err) { console.error(err); }
+            }, 300);
+        }
+        
+        window.onload = loadGalleryData;
+    </script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+gorse/
+.venv/
+pycache/
+node_modules/
+photos/
+android/
